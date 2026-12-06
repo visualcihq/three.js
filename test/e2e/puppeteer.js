@@ -1,5 +1,6 @@
 import puppeteer from 'puppeteer';
 import { Image } from './image.js';
+import { PNG } from 'pngjs';
 import * as fs from 'fs/promises';
 import { createServer } from '../../utils/server.js';
 
@@ -542,6 +543,15 @@ async function checkFile( ctx, failedScreenshots, cleanPage, isMakeScreenshot, f
 		} else {
 
 			/* Diff screenshots */
+
+			// VisualCI: keep every screenshot (passing or not) for review
+			if ( process.env.VISUALCI_OUT ) {
+
+				await fs.mkdir( process.env.VISUALCI_OUT, { recursive: true } );
+				const { width, height, data } = screenshot;
+				await fs.writeFile( `${ process.env.VISUALCI_OUT }/${ file }.png`, PNG.sync.write( { width, height, data } ) );
+
+			}
 
 			let expected;
 

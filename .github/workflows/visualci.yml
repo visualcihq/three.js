@@ -1,0 +1,49 @@
+# Runs the E2E screenshot test and sends every example's screenshot to
+# VisualCI, which compares each one with the approved version and shows what
+# changed for review, including changes under the 0.1% limit. This demo sends
+# the webgl_loader_* examples to keep it small; leave the list out to send
+# them all.
+name: VisualCI
+
+on:
+  push:
+    branches: [dev]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VISUALCI_OUT: ${{ github.workspace }}/visualci-out
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: 'npm'
+      - name: Install Vulkan drivers and xvfb
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mesa-vulkan-drivers xvfb
+      - run: npm ci
+      - run: npm run build
+      # Every webgl_loader_* example in one job (unsetting CI turns off the
+      # 5-way split; VISIBLE keeps the headed browser CI uses). VisualCI judges
+      # the screenshots, so an example over the limit doesn't stop them being sent.
+      - name: E2E screenshots
+        run: |
+          list=$(ls examples/webgl_loader_*.html | xargs -n1 basename | sed 's/\.html$//' | grep -v '^webgl_loader_3dtiles$')
+          env -u CI VISIBLE=1 xvfb-run -a npm run test-e2e -- $list || echo "Some examples differ from examples/screenshots"
+      - run: ls visualci-out | wc -l
+      - uses: DocSpring/visualci/clients/github-action@v0.2.32
+        with:
+          token: ${{ secrets.VISUALCI_TOKEN }}
+          upload: visualci-out
